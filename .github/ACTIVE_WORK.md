@@ -54,6 +54,9 @@ Slots are coordination roles, not a requirement to launch five agents. Use only 
 
 ## Current active change
 
+- Branch `feat/daemon-command-polling`: opt-in Linux daemon poller for the durable device-command queue (executes allowlisted commands through ResilienceRuntime only).
+
+
 - PR #588 (`fix/main-ci-973c69d`): lint fix and the Debian acceptance env-file escaping fix for the two failures on main `973c69d`.
 - Branch `docs/reconcile-main-973c69d`: state, active-work and release-candidate documentation reconciled to `973c69d`; documentation only.
 - The previous `docs/reconcile-main-40df8cc` and `release/debian13-rc` work is merged; do not treat those branches as active.

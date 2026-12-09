@@ -59,6 +59,7 @@ import { DnsRestoreJournal } from './dns-restore.js';
 import { ControlConflictError, ControlServer, type ControlPort } from './control-server.js';
 import { resolveControlSocketPath, resolveRuntimeMode, resolveStateDirectory } from './daemon-config.js';
 import { destinationWithRouteIntent } from './destination-route-intent.js';
+import { CommandPoller, type LeasedCommand } from './command-poller.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -223,6 +224,9 @@ export class RuntimeDaemonHost {
       evaluate: async (context) => this.evaluatePathEvidence(context),
     },
   });
+  
+  private commandPoller: CommandPoller | null = null;
+
   readonly composition = createCanonicalRuntime({
     executionMode: 'real',
     observationProviders: [this.observer, ...(this.linuxPlane?.observationProviders ?? [])],
@@ -740,6 +744,9 @@ export class RuntimeDaemonHost {
     await this.plugins.start();
     this.lifecycle = 'running';
     this.scheduler.start();
+
+    this.commandPoller = this.createCommandPoller();
+    this.commandPoller?.start();
   }
   /** Starts the owner-only control socket when a path is configured. */
   async startControl(socketPath = resolveControlSocketPath(process.env)): Promise<string | undefined> {
