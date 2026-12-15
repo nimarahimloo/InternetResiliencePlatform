@@ -6,7 +6,7 @@ Canonical coordination record for parallel agents. Keep this file short and fact
 
 - Repository: `NahiraDev/InternetResiliencePlatform`
 - Default branch: `main`
-- Reviewed main SHA: `8b381a92d512f723b13aa2a091f99720c5731d9a` (PR #621 merge); the `CI` workflow passed all required jobs (Linux gateway E2E, Linux network-namespace E2E, Debian 13 primary device, Architecture contract, Validate repository) and `Linux Daemon Package` passed the `.deb` build, clean Debian 13 install and packaged-daemon soak. Docker Publish failed the fail-closed Trivy scan on an earlier SHA (46 HIGH, 0 CRITICAL), so no image was signed; its current status is unchecked. Prior exact-SHA checks for `6db5c99f` are retained in `PROJECT_STATE.md`.
+- Reviewed main SHA: `4a8253230ca468d7b8e306676003c94e26bf3f30` (PR #625 merge); the `CI`, `Runtime Lab` and `System Assurance` workflows passed on this SHA. `Linux Daemon Package` status to be re-verified. Docker Publish failed (fail-closed Trivy scan). Prior exact-SHA checks retained in `PROJECT_STATE.md`.
 - Product status: prerelease / developer-preview; not production-certified.
 - Immediate delivery target: real Linux Full Client, Debian 13 reference platform.
 - Canonical production orchestration authority: `@irp/resilience-runtime`.
