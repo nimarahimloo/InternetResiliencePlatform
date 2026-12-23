@@ -3,8 +3,8 @@
 ## Current live status — 2026-12-22
 
 - **Repository:** `NahiraDev/InternetResiliencePlatform`
-- **Main baseline:** `787ffa3606c696e259a1720def79e26d1eef87c5` (post #704). Re-check main before every new implementation slice.
-- **Active PR:** none yet; implementing #701 on `feature/linux-destination-bound-dns-701`.
+- **Main baseline:** `5b33e97d46dd7c3da3e99935251809f439dde267` (post #707). Re-check main before every new implementation slice.
+- **Active PR:** none. Interface-scoped DNS for destination probes merged in #707; remaining #701 work (negative caching, additional transports, full recovery) is next.
 - **Product status:** prerelease / developer-preview; not production-certified.
 - **North star:** after install and the required one-time OS authorization, the user turns on ordinary Wi-Fi/Ethernet. IRP autonomously discovers local links and authorized international capacity, identifies working paths for destinations, establishes and verifies the best path, and recovers without asking the user to configure a separate VPN/proxy, rent/manage a VPS, choose a country or gateway, or edit DNS/routes/tunnels.
 - **No artificial geography restrictions:** IRP must not impose arbitrary country allowlists or manual transport choices. Existing subsystems are retained and integrated under the single canonical `@irp/resilience-runtime`; no second control plane.
