@@ -100,7 +100,7 @@ const DNS_CACHE_LIMIT = 128;
 
 interface ResolvedHostname {
   readonly addresses: string[];
-  readonly source: 'resolvectl' | 'system';
+  readonly source: 'resolvectl' | 'doh' | 'system';
   readonly failureCode?: string;
   readonly detail?: string;
 }
@@ -198,6 +198,13 @@ export interface LinuxHttpsDestinationProbeOptions {
    * for an HTTP 2xx response that actually downloaded bytes. Default 0 (no range request).
    */
   readonly transferBytes?: number;
+  /**
+   * Optional trusted DoH bootstrap endpoints used as an interface-bound encrypted fallback
+   * when the candidate-link `resolvectl` query fails and the name is not a split-DNS/private
+   * suffix. Queries are issued via curl bound to the same interface (`--interface`).
+   * Defaults to a small public set (Cloudflare, Google, Quad9). Empty array disables DoH.
+   */
+  readonly dohBootstrapUrls?: readonly string[];
 }
 
 function assertValidPort(port: number, label: string): void {
@@ -236,11 +243,60 @@ async function resolveHostname(host: string): Promise<string[]> {
  *
  * This keeps candidate evaluation read-only and does not mutate host DNS configuration.
  */
+
+const DEFAULT_DOH_URLS = [
+  'https://cloudflare-dns.com/dns-query',
+  'https://dns.google/dns-query',
+  'https://dns.quad9.net/dns-query',
+] as const;
+
+async function resolveViaDoh(
+  host: string,
+  interfaceName: string,
+  runner: HttpsProbeCommandRunner,
+  timeoutMs: number,
+  dohUrls: readonly string[],
+  curlBinary: string,
+): Promise<string[] | undefined> {
+  if (dohUrls.length === 0) return undefined;
+  for (const doh of dohUrls) {
+    try {
+      const result = await runner.run(
+        curlBinary,
+        [
+          '--interface', interfaceName,
+          '--silent', '--show-error', '--fail',
+          '--max-time', String(Math.min(timeoutMs / 1000, 3)),
+          '-H', 'accept: application/dns-json',
+          `${doh}?name=${encodeURIComponent(host)}&type=A`,
+        ],
+        { timeoutMs: Math.min(timeoutMs, 4_000) },
+      );
+      if (result.exitCode === 0 && result.stdout) {
+        try {
+          const parsed = JSON.parse(result.stdout) as { Answer?: Array<{ data?: string; type?: number }> };
+          const addresses = (parsed.Answer ?? [])
+            .filter((a) => a.type === 1 && typeof a.data === 'string' && isIpLiteral(a.data))
+            .map((a) => a.data as string);
+          if (addresses.length > 0) return [...new Set(addresses)];
+        } catch {
+          // ignore malformed JSON and try next endpoint
+        }
+      }
+    } catch {
+      // try next DoH endpoint
+    }
+  }
+  return undefined;
+}
+
 async function resolveHostnameOnInterface(
   host: string,
   interfaceName: string,
   runner: HttpsProbeCommandRunner,
   timeoutMs: number,
+  dohUrls: readonly string[],
+  curlBinary: string,
 ): Promise<ResolvedHostname> {
   try {
     const result = await runner.run(
@@ -254,6 +310,10 @@ async function resolveHostnameOnInterface(
       if (isSplitDnsName(host)) return {
         addresses: [], source: 'resolvectl', failureCode: failure.code, detail: failure.detail,
       };
+      const dohAddresses = await resolveViaDoh(host, interfaceName, runner, timeoutMs, dohUrls, curlBinary);
+      if (dohAddresses && dohAddresses.length > 0) {
+        return { addresses: dohAddresses, source: 'doh' };
+      }
       const fallback = await resolveHostname(host);
       return fallback.length > 0
         ? { addresses: fallback, source: 'system' }
@@ -279,6 +339,10 @@ async function resolveHostnameOnInterface(
       if (isSplitDnsName(host)) return {
         addresses: [], source: 'resolvectl', failureCode: failure.code, detail: failure.detail,
       };
+      const dohAddresses = await resolveViaDoh(host, interfaceName, runner, timeoutMs, dohUrls, curlBinary);
+      if (dohAddresses && dohAddresses.length > 0) {
+        return { addresses: dohAddresses, source: 'doh' };
+      }
       const fallback = await resolveHostname(host);
       return fallback.length > 0
         ? { addresses: fallback, source: 'system' }
@@ -288,10 +352,18 @@ async function resolveHostnameOnInterface(
     const detail = error instanceof Error ? error.message : String(error);
     const failureCode = /timeout/i.test(detail) ? 'DNS_TIMEOUT' : 'DNS_TRANSPORT_FAILED';
     if (isSplitDnsName(host)) return { addresses: [], source: 'resolvectl', failureCode, detail };
+    const dohAddresses = await resolveViaDoh(host, interfaceName, runner, timeoutMs, dohUrls, curlBinary);
+    if (dohAddresses && dohAddresses.length > 0) {
+      return { addresses: dohAddresses, source: 'doh' };
+    }
     const fallback = await resolveHostname(host);
     return fallback.length > 0
       ? { addresses: fallback, source: 'system' }
       : { addresses: [], source: 'system', failureCode, detail };
+  }
+  const dohAddresses = await resolveViaDoh(host, interfaceName, runner, timeoutMs, dohUrls, curlBinary);
+  if (dohAddresses && dohAddresses.length > 0) {
+    return { addresses: dohAddresses, source: 'doh' };
   }
   const fallback = await resolveHostname(host);
   return { addresses: fallback, source: 'system' };
@@ -422,7 +494,8 @@ export class LinuxHttpsDestinationProbe {
     if (cached) this.dnsCache.delete(key);
     const pending = this.dnsInFlight.get(key);
     if (pending) return pending;
-    const query = resolveHostnameOnInterface(host, interfaceName, this.runner, this.timeoutMs);
+    const dohUrls = this.options.dohBootstrapUrls ?? DEFAULT_DOH_URLS;
+    const query = resolveHostnameOnInterface(host, interfaceName, this.runner, this.timeoutMs, dohUrls, this.curlBinary);
     this.dnsInFlight.set(key, query);
     try {
       const result = await query;

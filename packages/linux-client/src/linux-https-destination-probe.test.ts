@@ -569,6 +569,42 @@ describe('interface-bound DNS resolution (#701)', () => {
     expect(runner.calls.filter((call) => call.file === 'curl')).toHaveLength(2);
   });
 
+
+  it('uses interface-bound DoH fallback when resolvectl fails and returns addresses', async () => {
+    const { probe, runner } = makeProbe({ interfaceName: 'eth0', dohBootstrapUrls: ['https://cloudflare-dns.com/dns-query'] });
+    runner.setScript('resolvectl', {
+      stdout: '',
+      stderr: 'no result',
+      exitCode: 1,
+      timedOut: false,
+    });
+    // First curl call is the DoH query; subsequent is the HTTPS probe.
+    let curlCalls = 0;
+    const originalRun = runner.run.bind(runner);
+    runner.run = async (file, args, options) => {
+      const result = await originalRun(file, args, options);
+      if (file === 'curl') {
+        curlCalls += 1;
+        if (curlCalls === 1 && args.some((a) => String(a).includes('dns-query'))) {
+          return {
+            stdout: JSON.stringify({ Status: 0, Answer: [{ name: 'example.com', type: 1, data: '203.0.113.99' }] }),
+            stderr: '',
+            exitCode: 0,
+            timedOut: false,
+          };
+        }
+      }
+      return result;
+    };
+
+    const result = await probe.probe('example.com');
+    expect(result.outcome).toBe('ok');
+    expect(result.ip).toBe('203.0.113.99');
+    const dohCall = runner.calls.find((c) => c.file === 'curl' && c.args.some((a) => String(a).includes('dns-query')));
+    expect(dohCall).toBeDefined();
+    expect(dohCall?.args).toContain('--interface');
+    expect(dohCall?.args).toContain('eth0');
+  });
   it('classifies resolver timeouts and never leaks split-DNS names to the system resolver', async () => {
     const { probe, runner } = makeProbe({ interfaceName: 'eth0' });
     runner.setScript('resolvectl', {

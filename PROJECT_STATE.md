@@ -1,3 +1,11 @@
+## Live reconciliation — 2026-12-24 (this run)
+
+**Authoritative main at start of this slice:** `00b299b4516e2d809f8878453ff895566474f068` (merge of PR #710).
+
+**This slice (#701):** added an interface-bound DoH fallback (curl `--interface` + DNS-over-HTTPS JSON) that is attempted after candidate-link `resolvectl` failure and before the unbound system resolver, for non-split-DNS names. Trusted bootstrap endpoints are configurable (`dohBootstrapUrls`); default public set is Cloudflare/Google/Quad9. Split-DNS/private suffixes remain fail-closed with no global or DoH leakage. Unit test added for the DoH path. Local full suite not run (sandbox Node 20 / pnpm engine constraint); CI on the PR head is the verification gate.
+
+**Remaining for #701:** independently verified encrypted resolver transport that does not rely on the host curl binary, full TTL/negative caching of DoH answers, physical-host evidence.
+
 # PROJECT_STATE — InternetResiliencePlatform
 
 ## Live reconciliation — 2026-12-23

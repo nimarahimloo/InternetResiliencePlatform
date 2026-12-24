@@ -1,3 +1,9 @@
+## Live status — 2026-12-24
+
+- Main: `00b299b4516e2d809f8878453ff895566474f068`
+- Open PRs: none
+- This run: interface-bound DoH fallback for #701 (branch `feature/issue-701-bound-doh-fallback`)
+
 # Active Work
 
 ## Live repository status — 2026-12-23
