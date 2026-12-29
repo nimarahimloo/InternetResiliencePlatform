@@ -1,20 +1,26 @@
 # PROJECT_STATE — InternetResiliencePlatform
 
-## Live reconciliation — 2026-12-26
+## Live reconciliation — 2026-12-29
 
-**Authoritative main:** `a95907857763473222cba392231cfe49f07660fa`.
+**Authoritative main:** `54cfcca644728b4b4bf2b5aa0cad9576d06543a2` (PR #751 merge: signed feed bootstrap for fresh hosts under #734).
 
-**Release coordination:** Linux-first release is tracked by parent issue [#730](https://github.com/NahiraDev/InternetResiliencePlatform/issues/730), with execution issues #731 (CI/package/host acceptance), #732 (candidate-bound DNS), #733 (managed alternative transport), and #734 (authorized real capacity/egress). #735 was re-scoped to self-hosted API/PostgreSQL certification and closed on 2026-12-28: the project must not depend on an external server or VPS, so a hosted deployment is optional and is not a gate for the standalone Linux-device release. Older trackers #272, #323, #411, #463, #701 and #702 were closed as superseded and their requirements transferred; their issue history is retained.
+**Release coordination:** Linux-first release tracked by parent [#730](https://github.com/NahiraDev/InternetResiliencePlatform/issues/730). Open execution issues: #731 (exact-SHA CI/package/physical Linux acceptance/artifacts), #732 (destination-bound DNS/recovery; candidate fail-closed merged via #736), #733 (managed community transport; Tor fallback brought under canonical tunnel plane via #743), #734 (real capacity bootstrap/provisioning/egress; signed feed, publisher tooling, dynamic authorization and single-writer lock advanced via #741–#751). #735 closed 2026-12-28 as self-hosted API/PostgreSQL certification (no external server/VPS dependency required for standalone Linux-device release). Older trackers superseded.
 
-**Product status:** prerelease / developer-preview; not production-certified. All existing subsystems remain required under the single canonical `@irp/resilience-runtime`. No second controller, policy engine, safety engine, provider registry or transaction executor is permitted.
+**Product status:** prerelease / developer-preview; not production-certified. Canonical `@irp/resilience-runtime` remains sole production mutation authority.
 
-**Exact-main CI on `a95907857763473222cba392231cfe49f07660fa` (last checked 2026-12-26):**
-- System Assurance, Runtime Lab and Code Quality: SUCCESS.
-- Linux Daemon Package: SUCCESS. The exact-SHA .deb build, clean Debian 13 systemd install and packaged daemon namespace soak all passed. These are package/namespace results, not physical-host certification.
-- Main CI: PENDING at the latest poll; exact run [51853693543](https://github.com/NahiraDev/InternetResiliencePlatform/actions/runs/51853693543) had no jobs exposed yet.
-- Docker Publish predecessor run [51853522086](https://github.com/NahiraDev/InternetResiliencePlatform/actions/runs/51853522086) stopped at its ancestry guard because gated SHA `0f816251...` was not an ancestor of current main. Trivy reported zero vulnerabilities before the guard; no publish was performed. Do not bypass the guard; retry publication only through the exact-current-main CI contract.
+**Recent merged progress (verify exact-SHA CI on current main):**
+- #751 / #750: signed offer feed bootstrap and publisher-side tooling with consent revocation (#734).
+- #743: Tor fallback required to use canonical tunnel plane (#733).
+- #742: single-writer lock on daemon state directory (#734).
+- #741: dynamic reconciliation of enrolled gateway providers without restart.
+- #746–#748: removal of hard external-server dependency; optional email relay fail-closed.
+- Earlier #736: candidate DNS fail-closed (no process-wide Node fallback).
 
-**Current implementation branch:** `fix/issue-730-candidate-dns-fail-closed`, based on `a95907857763473222cba392231cfe49f07660fa`, draft PR #736. Candidate paths no longer fall back to process-wide Node DNS after their scoped `resolvectl` and interface-bound DoH recovery fail. DoH uses the configured curl binary, binds to the candidate interface, pins the DoH server hostname to explicit documented anycast bootstrap addresses using `--resolve`, and clears upper/lower-case proxy variables in the child environment (`NO_PROXY=*`, proxies empty); this is necessary because curl's DoH implementation otherwise consults HTTPS_PROXY/ALL_PROXY and bootstraps the DoH host through its default resolver. Before public DoH, the probe reads exact per-link DNS search/routing domains, blocks matching split-DNS suffixes and treats route-only `~.` as a catch-all; it fails closed if candidate DNS scope cannot be inspected. Regression tests cover no global DNS fallback, bootstrap mapping/failover, proxy environment isolation, interface binding, custom curl binary, arbitrary split-DNS zones, root route-only scope, scope-inspection failure and explicit SNI DNS fixture. Candidate DNS answers are coalesced in-flight only; actual per-answer TTL propagation and authenticated/rotatable bootstrap policy remain open. Local tests have not been run in this tool session; exact-head CI is required.
+**Verified gaps still open:** real authorized provider/partner/community source with live independent egress and measured throughput (#734); physical Linux host acceptance and sustained soak (#731); full DNS answer TTL/negative-cache semantics and authenticated bootstrap policy (#732); complete zero-touch consent/package lifecycle and real TCP egress for managed transport (#733). Namespace/QEMU/package evidence does not substitute for physical hardware or real authorized provider.
+
+**External constraint:** IRP cannot generate upstream bandwidth or an independent route where none is physically/logically reachable. Report that fact; never fabricate a connected state.
+
+Historical narrative below is retained for context; older SHAs and snapshots are not current status. This live reconciliation is authoritative.
 
 **Verified gaps still open:** per-answer DNS TTL/negative-answer semantics and real namespace/physical evidence; managed community transport's canonical lifecycle/consent/package flow and real TCP egress; signed/rotatable capacity bootstrap and a real authorized provider/partner/community source; independently measured real egress/throughput; multi-process atomicity if multiple daemon writers are supported; physical Linux host/kernel acceptance and sustained host soak. File-backed entitlement/allocation/session stores already exist and are required in live daemon mode when a state directory is configured. No real provider-backed international egress or physical-host release certification is claimed. Namespace/QEMU/container results do not substitute for physical hardware or a real authorized provider.
 
