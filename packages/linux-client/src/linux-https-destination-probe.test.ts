@@ -639,7 +639,7 @@ describe('interface-bound DNS resolution (#701)', () => {
     ]);
   });
 
-  it('coalesces concurrent candidate DNS lookups without inventing a fixed TTL cache', async () => {
+  it('coalesces concurrent candidate DNS lookups and retains a short positive cache', async () => {
     const { probe, runner } = makeProbe({ interfaceName: 'eth0' });
     runner.setScript('resolvectl', {
       stdout: 'example.com IN A 203.0.113.51\nexample.com IN AAAA 2001:db8::51\n',
@@ -651,11 +651,36 @@ describe('interface-bound DNS resolution (#701)', () => {
     expect(runner.calls.filter((call) => call.file === 'resolvectl')).toHaveLength(1);
     expect(runner.calls.filter((call) => call.file === 'curl')).toHaveLength(2);
 
-    // Sequential probes ask the authoritative resolver again, so its real positive and
-    // negative TTLs govern freshness instead of an arbitrary process-local 30-second TTL.
+    // Subsequent probes within the conservative positive cache window reuse the answer.
     await probe.probe('example.com');
-    expect(runner.calls.filter((call) => call.file === 'resolvectl')).toHaveLength(2);
+    expect(runner.calls.filter((call) => call.file === 'resolvectl')).toHaveLength(1);
     expect(runner.calls.filter((call) => call.file === 'curl')).toHaveLength(3);
+  });
+
+  it('negatively caches NXDOMAIN on the candidate path without caching transport failures', async () => {
+    const { probe, runner } = makeProbe({ interfaceName: 'eth0' });
+    runner.setScript('resolvectl', {
+      stdout: '', stderr: 'NXDOMAIN', exitCode: 1, timedOut: false,
+    });
+
+    const first = await probe.probe('missing.example');
+    expect(first.outcome).toBe('dns-nxdomain');
+    expect(runner.calls.filter((call) => call.file === 'resolvectl')).toHaveLength(1);
+
+    const second = await probe.probe('missing.example');
+    expect(second.outcome).toBe('dns-nxdomain');
+    // Negative cache hit: no additional resolvectl call.
+    expect(runner.calls.filter((call) => call.file === 'resolvectl')).toHaveLength(1);
+
+    // Transport failure is not cached.
+    runner.setScript('resolvectl', {
+      stdout: '', stderr: 'connection refused', exitCode: 1, timedOut: false,
+    });
+    const third = await probe.probe('other.example');
+    expect(third.outcome).toBe('dns-transport-failed');
+    expect(runner.calls.filter((call) => call.file === 'resolvectl')).toHaveLength(2);
+    const fourth = await probe.probe('other.example');
+    expect(runner.calls.filter((call) => call.file === 'resolvectl')).toHaveLength(3);
   });
 
   it('classifies resolver timeouts and never leaks split-DNS names to the system resolver', async () => {

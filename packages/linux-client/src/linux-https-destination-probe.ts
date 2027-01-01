@@ -18,10 +18,11 @@
  * - When a candidate interface is supplied, hostname resolution uses only that link's
  *   systemd-resolved query or interface-bound DoH recovery. It never falls back to the host's
  *   global Node resolver. Candidate-bound HTTPS/DoH requests bypass proxy environment variables.
- * - Concurrent candidate lookups are coalesced in-flight only; this probe does not retain
- *   DNS answers or invent positive/negative TTLs. Resolver TTL behavior and the separate
- *   short-lived route-evidence decision cache are distinct; per-answer TTL propagation and
- *   resolver bootstrap policy remain open items in #732.
+ * - Concurrent candidate lookups are coalesced in-flight. Positive answers and NXDOMAIN
+ *   results are retained in a short bounded process-local cache (30s positive / 60s negative)
+ *   so repeated probes on the same candidate do not re-query. Transport failures are not
+ *   cached. This is a conservative bound, not a claim of full resolver TTL propagation;
+ *   authenticated/rotatable bootstrap policy remains open under #732.
  * - The resolved IP is passed to curl via `--resolve`, preserving the original hostname for SNI.
  * - Interface binding is mandatory: `curl --interface <iface>` uses `SO_BINDTODEVICE`. If the
  *   interface cannot be bound or curl is not installed, the result is `unknown`, never
@@ -60,6 +61,10 @@ const MAX_PROBE_TIMEOUT_MS = 30_000;
 const PROBE_PROCESS_SLACK_MS = 3_000;
 /** Upper bound for an opt-in bounded throughput transfer in one HTTPS probe. */
 export const MAX_HTTPS_PROBE_TRANSFER_BYTES = 16 * 1024 * 1024;
+/** Conservative positive DNS cache bound for candidate-path answers (not a full resolver TTL). */
+const DNS_POSITIVE_CACHE_MS = 30_000;
+/** Negative cache for NXDOMAIN on candidate paths. */
+const DNS_NEGATIVE_CACHE_MS = 60_000;
 const NETNS_NAME_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$/;
 const INTERFACE_NAME_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9_.:-]{0,14}$/;
 const HOSTNAME_PATTERN = /^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$/;
@@ -628,10 +633,11 @@ export class LinuxHttpsDestinationProbe {
   private readonly curlBinary: string;
   private readonly transferBytes: number;
   /**
-   * Coalesce concurrent lookups only. Positive and negative TTLs are owned by the resolver
-   * that answered; IRP does not invent a fixed TTL or retain stale candidate-path answers.
+   * Coalesce concurrent lookups. Positive answers and NXDOMAIN are retained briefly so
+   * repeated candidate probes do not re-query; transport failures are never cached.
    */
   private readonly dnsInFlight = new Map<string, Promise<ResolvedHostname>>();
+  private readonly dnsCache = new Map<string, { result: ResolvedHostname; expiresAt: number }>();
 
   constructor(private readonly options: LinuxHttpsDestinationProbeOptions) {
     assertValidPort(options.port, 'probe port');
@@ -661,6 +667,11 @@ export class LinuxHttpsDestinationProbe {
     // Do not share caller-cancellable work: one abort must not cancel another probe's lookup.
     if (signal) return resolveHostnameOnInterface(host, interfaceName, this.runner, this.timeoutMs, this.curlBinary, signal);
     const key = `${interfaceName.toLowerCase()}\0${host.toLowerCase()}`;
+    const now = Date.now();
+    const cached = this.dnsCache.get(key);
+    if (cached && cached.expiresAt > now) return cached.result;
+    if (cached) this.dnsCache.delete(key);
+
     const pending = this.dnsInFlight.get(key);
     if (pending) return pending;
     const query = resolveHostnameOnInterface(
@@ -672,7 +683,14 @@ export class LinuxHttpsDestinationProbe {
     );
     this.dnsInFlight.set(key, query);
     try {
-      return await query;
+      const result = await query;
+      const ttlMs = result.addresses.length > 0
+        ? DNS_POSITIVE_CACHE_MS
+        : (result.failureCode === 'DNS_NXDOMAIN' ? DNS_NEGATIVE_CACHE_MS : 0);
+      if (ttlMs > 0) {
+        this.dnsCache.set(key, { result, expiresAt: Date.now() + ttlMs });
+      }
+      return result;
     } finally {
       if (this.dnsInFlight.get(key) === query) this.dnsInFlight.delete(key);
     }
