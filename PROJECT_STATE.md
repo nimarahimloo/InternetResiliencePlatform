@@ -1,8 +1,8 @@
 # PROJECT_STATE — InternetResiliencePlatform
 
-## Live reconciliation — 2026-12-31
+## Live reconciliation — 2027-01-02
 
-**Authoritative main:** `1d9286f39d307aac76568008bade348051568cba` (merge of PR #753, Tor fallback hardening).
+**Authoritative main:** `88371c35d3e9a20c95207650a863f76091b850b8` (docs reconciliation of prior main 1d9286f3; CI green on exact SHA).
 
 **Release coordination:** Linux-first release tracked by open issues #731 (P0 CI/package/physical acceptance), #732 (destination-bound DNS), #733 (managed community transport), #734 (real capacity/egress). Parent #730. #735 closed 2026-12-28 as self-hosted (no external VPS dependency required for standalone Linux release).
 
@@ -18,7 +18,7 @@
 
 **Open gaps (still require evidence):** physical Debian 13 host acceptance and sustained soak (#731); full per-answer DNS TTL/negative semantics + namespace/physical proof (#732); complete managed transport package/systemd lifecycle + real TCP egress evidence (#733); real authorized provider/partner source + independent measured egress/throughput (#734). File-backed stores and single-writer lock exist. No fabricated capacity or success.
 
-**Exact-main CI:** must be re-checked live on 1d9286f3; prior package/namespace successes do not cover physical host or provider evidence.
+**Exact-main CI:** must be re-checked live on 88371c35; CI run 52917775251 succeeded; prior package/namespace successes do not cover physical host or provider evidence.
 
 Historical reconciliation (2026-12-26 and earlier) retained below for context. Live section above is authoritative.
 

@@ -1,10 +1,10 @@
 # Active Work
 
-## Live repository status — 2026-12-31
+## Live repository status — 2027-01-02
 
 - **Repository:** `NahiraDev/InternetResiliencePlatform`
-- **Current main:** `1d9286f39d307aac76568008bade348051568cba`
-- **Open PRs:** none at reconciliation time.
+- **Current main:** `88371c35d3e9a20c95207650a863f76091b850b8`
+- **Open PRs:** dependabot (#756-#758) and archaeology refresh #755.
 - **Product status:** prerelease / developer-preview; not production-certified.
 - **Open release issues:** #731 (P0), #732, #733, #734.
 - **Architecture invariant:** `@irp/resilience-runtime` sole production mutation authority.
